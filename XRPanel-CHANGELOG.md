@@ -1,3 +1,13 @@
+## 全新安装 Xray 启动失败修复：启动时设置 XRAY_LOCATION_ASSET（2026-11-29，本地完成，待用户重装+真机验证）
+
+问题：容器测试发现，全新安装后面板第一次启动时 Xray 起不来（exit 23，`failed to open geoip.dat`）。根因是 Xray 启动路径（`internal/xray/process.go` 的 `Start()`，相对路径 `bin/xray-linux-amd64`，工作目录 `/usr/local/x-ui`）从来不设 `XRAY_LOCATION_ASSET`，而默认生成的配置里有条 `geoip:private` 路由规则，Xray 一启动就要读 geoip.dat；`ensureXrayAssetLocation()`（`internal/xray/api.go:718`）只在 `ValidateOutboundConfig` / `AddOutbound` / `buildReloadableRouting` 里被调用，面板启动时还没跑过这些接口。zoro 上能自己好，是因为面板跑起来后有接口调用顺手把变量设上了，Xray 下次重试就起来了。
+
+修复（一行调用，不回退；新二进制取代 4fcb947e…，用户只需装一次新的）：`Start()` 里在 `exec.CommandContext` 之前调用 `ensureXrayAssetLocation()`，把 `XRAY_LOCATION_ASSET` 设为 bin 文件夹的绝对路径再启动 Xray。启动路径是每次 Xray 启动（包括重启）的必经点，所以后续 `CheckConfig` 等同进程内的调用也跟着受益，不用再改别处。
+
+验证（本地）：新增回归测试 `internal/xray/process_asset_test.go`（`TestStartSetsXrayAssetLocation`：用假 Xray 脚本代替真二进制，断言子进程继承到的 `XRAY_LOCATION_ASSET` 等于 bin 文件夹绝对路径；5 次运行全过）；`go test ./internal/xray/` 通过；`go vet`、`gofmt` 干净。直接 `xray -test` 对照：工作目录 `/usr/local/x-ui` 时失败、bin/ 时通过；设 `XRAY_LOCATION_ASSET=/usr/local/x-ui/bin` 后 Xray 正常启动（"Xray 26.10.31 started"）。
+
+二进制：82,115,512 字节，md5 `b23d45cb7d223da2f6098301b30b0637`，v3.11.0。发布包已同步重打：`release/x-ui-linux-amd64.tar.gz` 55,813,628 字节，sha256 `a121879b45693f0e23032432ad1c92f92ac99c946cb834bd44bb60286762b2cc`（`sha256sum -c` 通过；只换了 x-ui/x-ui，x-ui.sh、服务文件、bin/ 不变）。
+
 ## 单端口规则 SNAT 修复：DNAT 之后再 MASQUERADE，纯隧道模式下转发不再挂起（2026-11-29，本地完成，待用户重装+真机验证）
 
 问题：2026-11-29 约 19:00 真机验证发现，纯隧道模式下单端口规则的 TCP 从外网根本不通：连接能打开，但永远收不到 banner，一直挂起。根因是 DNAT 快路径只改了目的地址，没改源地址——外网包被 DNAT 到落地机公网 IP（96.9.228.8:22），落地机在纯隧道模式下默认路由是自己的公网网关，回包直接回客户端，客户端内核因源地址不对而丢弃；整机模式没这个问题，是因为落地机默认路由指回中转机，回包走隧道回来。证据：gost 日志里只有本机连接、没有任何外网客户端；PREROUTING 计数器显示外网 SYN 都被 DNAT 走了；POSTROUTING 是空的，没有任何 SNAT/MASQUERADE。DNAT 抢占转发器监听端口是快路径设计本身（TCP 走内核 DNAT，gost 仍负责非 iptables 工具的 UDP），不删 DNAT，把它修正确。
