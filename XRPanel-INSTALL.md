@@ -36,15 +36,13 @@ Docker 方式默认映射 `2053:2053`（`docker-compose.yml`），可用 `XUI_PO
 ## 方式 A — 一键安装（推荐，新服务器直接装本 fork）
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<用户名>/CX-3XUI/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh)
 ```
 
-> 把 `<用户名>` 换成仓库所有者的 GitHub 用户名。仓库名固定是 `CX-3XUI`
->（GitHub 仓库名不支持中文，中文名 `CX-3XUI魔改中转版` 只放仓库简介）。
-> 前置条件：仓库里必须已发布一个 Release，附件含 `x-ui-linux-<arch>.tar.gz`
-> 及同名 `.sha256`（`install.sh` 会校验，校验不匹配即中止）；脚本再从同一
-> 仓库同一 tag 取 `x-ui.sh`、`x-ui.rc` 与 service 文件。Release 没发之前，
-> 这条命令会 404，先按下面 A2–A3 从源码编译替换。
+> 仓库名固定是 `CX-3XUI`（GitHub 仓库名不支持中文，中文名 `CX-3XUI魔改中转版`
+> 只放仓库简介）。Release 已发布（`v3.11.0-xrpanel`），附件含
+> `x-ui-linux-<arch>.tar.gz` 及同名 `.sha256`（`install.sh` 会校验，校验不
+> 匹配即中止）；脚本再从同一仓库同一 tag 取 `x-ui.sh`、`x-ui.rc` 与 service 文件。
 > 已装上游 3x-ui 的服务器也可以直接跑这条命令升级/替换为本 fork，数据库
 > 与证书保留（先按 A1 备份）。
 

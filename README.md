@@ -78,22 +78,22 @@ This repository is **XRPanel**, a fork of 3x-ui v3.11.0 with multi-server relay 
 ## Quick Start
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<username>/CX-3XUI/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh)
 ```
 
 To install a specific version, append its tag (e.g. `v3.11.0`):
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<username>/CX-3XUI/main/install.sh) v3.11.0
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh) v3.11.0
 ```
 
 To install the rolling **dev** build (latest per-commit pre-release from `main`, not a stable release), pass `dev-latest`:
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<username>/CX-3XUI/main/install.sh) dev-latest
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh) dev-latest
 ```
 
-> Replace `<username>` with the GitHub username that owns this fork. This installs XRPanel from this fork's own releases, not upstream 3x-ui. (Upstream: https://github.com/MHSanaei/3x-ui.)
+> This installs XRPanel from this fork's own releases, not upstream 3x-ui. (Upstream: https://github.com/MHSanaei/3x-ui.)
 During installation a random username, password, and access path are generated. After installation, run `x-ui` to open the management menu, where you can start/stop the service, view or reset your login credentials, manage SSL certificates, and more.
 
 Every release asset is published with a `.sha256` sum next to it. Both `install.sh` and the updater verify the archive against that sum and abort on a mismatch.

@@ -232,10 +232,10 @@ XRPanel 是 3x-ui v3.11.0 的 fork，保留上游全部原有功能，另加一�
 
 - **一键安装**：`install.sh` 已改成本 fork 的 release 地址，变量在脚本顶部，
   可用环境变量覆盖（见 `install.sh` 顶部注释）：
-  `XUI_REPO_OWNER`（默认占位 `YOUR_GITHUB_USERNAME`，发布前必须换成真实用户名）、
+  `XUI_REPO_OWNER`（默认 `weeeeili`）、
   `XUI_REPO_NAME`（默认 `CX-3XUI`；GitHub 仓库名只允许英文、数字与 `- _ .`，
   中文名 `CX-3XUI魔改中转版` 不能做仓库名，只能放仓库简介里）。
-  一键命令（发布后）：`bash <(curl -Ls https://raw.githubusercontent.com/<用户名>/CX-3XUI/main/install.sh)`。
+  一键命令（发布后）：`bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh)`。
   脚本从本 fork 的 GitHub Release 拉 `x-ui-linux-<arch>.tar.gz`（附 `.sha256` 校验，
   不匹配即中止安装），再从同一仓库同一 tag 取 `x-ui.sh`、`x-ui.rc` 与 service 文件。
 - **从源码编译**：Go 1.27.4 + gcc + Node ≥ 26，

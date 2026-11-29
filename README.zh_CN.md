@@ -78,22 +78,22 @@
 ## 快速开始
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<用户名>/CX-3XUI/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh)
 ```
 
 若要安装特定版本，请在命令后附加对应的标签（例如 `v3.11.0`）：
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<用户名>/CX-3XUI/main/install.sh) v3.11.0
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh) v3.11.0
 ```
 
 若要安装滚动更新的 **dev** 版本（来自 `main` 的最新逐次提交预发布版本，而非稳定版本），请传入 `dev-latest`：
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/<用户名>/CX-3XUI/main/install.sh) dev-latest
+bash <(curl -Ls https://raw.githubusercontent.com/weeeeili/CX-3XUI/main/install.sh) dev-latest
 ```
 
-> 把 `<用户名>` 换成拥有本 fork 的 GitHub 用户名。这条命令装的是本 fork 的 XRPanel，不是上游 3x-ui（上游：https://github.com/MHSanaei/3x-ui）。
+> 这条命令装的是本 fork 的 XRPanel，不是上游 3x-ui（上游：https://github.com/MHSanaei/3x-ui）。
 安装过程中会生成随机的用户名、密码和访问路径。安装完成后，运行 `x-ui` 打开管理菜单，您可以在其中启动/停止服务、查看或重置登录凭据、管理 SSL 证书等。
 
 每个发布资源都会在其旁边附带一个 `.sha256` 校验和。`install.sh` 和更新程序都会据此校验压缩包，不匹配时中止。
