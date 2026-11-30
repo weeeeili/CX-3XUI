@@ -1,0 +1,100 @@
+package sub
+
+import (
+	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/xrpanel"
+)
+
+type LinkProvider struct {
+	settingService service.SettingService
+}
+
+func NewLinkProvider() *LinkProvider {
+	return &LinkProvider{}
+}
+
+func (p *LinkProvider) build(host string) *SubService {
+	remarkTemplate, _ := p.settingService.GetRemarkTemplate()
+	svc := NewSubService(remarkTemplate)
+	svc.PrepareForRequest(host)
+	return svc
+}
+
+func (p *LinkProvider) SubLinksForSubId(host, subId string) ([]string, error) {
+	svc := p.build(host)
+	links, _, _, _, err := svc.GetSubs(subId, host)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(links))
+	for _, l := range links {
+		out = append(out, splitLinkLines(l)...)
+	}
+	// XRPanel: the link tab must show the same replaced addresses the
+	// subscription bodies serve (not the raw landing addresses), so its
+	// "replaced" marking reflects the real replacement. Fail-open.
+	return applyRelayToLinks(out), nil
+}
+
+// applyRelayToLinks rewrites a link list through the live relay policy.
+// When replacement is off or the policy cannot load, links are returned
+// unchanged.
+func applyRelayToLinks(links []string) []string {
+	cfg := RelayConfigFromDB()
+	if !cfg.AutoReplace {
+		return links
+	}
+	results := xrpanel.ReplaceLinks(links, cfg)
+	out := make([]string, len(results))
+	for i, r := range results {
+		out[i] = r.Link
+	}
+	return out
+}
+
+func (p *LinkProvider) LinksForClient(host string, inbound *model.Inbound, email string) []string {
+	svc := p.build(host)
+	svc.projectThroughFallbackMaster(inbound)
+	baseEps, closed := svc.hostEndpoints(inbound, "raw")
+	if closed {
+		return nil
+	}
+	if client, ok := svc.clientForLink(inbound, email); ok {
+		effectiveEps, bound := svc.selectHostEndpoints(inbound, client, "raw", baseEps)
+		if bound && len(effectiveEps) == 0 {
+			return nil
+		}
+		if len(effectiveEps) > 0 {
+			if link := svc.linkFromHosts(inbound, client, effectiveEps); link != "" {
+				return applyRelayToLinks(splitLinkLines(link))
+			}
+		}
+	}
+	return applyRelayToLinks(splitLinkLines(svc.GetLink(inbound, email)))
+}
+
+func (p *LinkProvider) LinksForInbounds(host string, inbounds []*model.Inbound) []string {
+	svc := p.build(host)
+	var out []string
+	for _, inbound := range inbounds {
+		out = append(out, svc.inboundLinks(inbound)...)
+	}
+	return applyRelayToLinks(out)
+}
+
+func splitLinkLines(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, "\n")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
