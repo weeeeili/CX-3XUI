@@ -502,8 +502,12 @@ ensure_pg_client() {
 
 install_acme() {
     echo -e "${green}Installing acme.sh for SSL certificate management...${plain}"
-    cd ~ || return 1
-    curl -s https://get.acme.sh | sh > /dev/null 2>&1
+    # Run in a subshell: a bare `cd ~` here used to leave the caller in /root,
+    # and install_x-ui() then could not find the extracted systemd unit files
+    # (it looks for them relative to the extracted x-ui folder) -- the panel
+    # ended up installed with no x-ui.service at all. The subshell keeps the
+    # caller's working directory unchanged.
+    ( cd ~ && curl -s https://get.acme.sh | sh > /dev/null 2>&1 )
     if [ $? -ne 0 ]; then
         echo -e "${red}Failed to install acme.sh${plain}"
         return 1
@@ -745,8 +749,10 @@ ssl_cert_issue() {
     # check for acme.sh first
     if ! command -v ~/.acme.sh/acme.sh &> /dev/null; then
         echo "acme.sh could not be found. Installing now..."
-        cd ~ || return 1
-        curl -s https://get.acme.sh | sh
+        # Subshell, not a bare `cd ~`: see install_acme() -- the caller's
+        # working directory must stay the extracted x-ui folder, or the
+        # systemd unit install later in install_x-ui() cannot find its files.
+        ( cd ~ && curl -s https://get.acme.sh | sh )
         if [ $? -ne 0 ]; then
             echo -e "${red}Failed to install acme.sh${plain}"
             return 1
@@ -2005,6 +2011,13 @@ install_x-ui() {
     mkdir -p /var/log/x-ui
     config_after_install
 
+    # config_after_install() runs SSL setup, which used to change the working
+    # directory (acme.sh install did `cd ~`); the systemd unit install below
+    # must run from the extracted x-ui folder, so return there explicitly.
+    # The unit lookups below also use absolute paths as a second line of
+    # defence, so a future cwd change cannot break the install again.
+    cd "${xui_folder}" || exit 1
+
     # Etckeeper compatibility
     if [ -d "/etc/.git" ]; then
         if [ -f "/etc/.gitignore" ]; then
@@ -2022,7 +2035,14 @@ install_x-ui() {
     if [[ $release == "alpine" ]]; then
         xui_rc_temp="/etc/init.d/x-ui.tmp.$$"
         rm -f "${xui_rc_temp}"
-        curl -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${script_ref}/x-ui.rc"
+        # x-ui.rc may be missing from the release tag's tree (as with
+        # v3.11.0-xrpanel); fall back to main the same way the systemd unit
+        # does below, instead of aborting the install outright.
+        if ! curl -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${script_ref}/x-ui.rc"; then
+            echo -e "${yellow}x-ui.rc not found at ${script_ref}; trying main branch...${plain}"
+            rm -f "${xui_rc_temp}"
+            curl -fLRo "${xui_rc_temp}" "https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/main/x-ui.rc"
+        fi
         if [[ $? -ne 0 ]]; then
             rm -f "${xui_rc_temp}"
             echo -e "${red}Failed to download x-ui.rc${plain}"
@@ -2043,12 +2063,16 @@ install_x-ui() {
         rc-update add x-ui
         rc-service x-ui start
     else
-        # Install systemd service file
+        # Install systemd service file. Lookups use absolute paths under
+        # ${xui_folder} (the extracted tarball): relative paths broke when
+        # config_after_install() changed the working directory, and the
+        # tarball is the authoritative source -- it always ships the unit
+        # files, even when the release tag's git tree does not contain them.
         service_installed=false
 
-        if [ -f "x-ui.service" ]; then
+        if [ -f "${xui_folder}/x-ui.service" ]; then
             echo -e "${green}Found x-ui.service in extracted files, installing...${plain}"
-            if _install_xui_service_unit "x-ui.service" "false"; then
+            if _install_xui_service_unit "${xui_folder}/x-ui.service" "false"; then
                 service_installed=true
             fi
         fi
@@ -2056,25 +2080,25 @@ install_x-ui() {
         if [ "$service_installed" = false ]; then
             case "${release}" in
                 ubuntu | debian | armbian)
-                    if [ -f "x-ui.service.debian" ]; then
+                    if [ -f "${xui_folder}/x-ui.service.debian" ]; then
                         echo -e "${green}Found x-ui.service.debian in extracted files, installing...${plain}"
-                        if _install_xui_service_unit "x-ui.service.debian" "false"; then
+                        if _install_xui_service_unit "${xui_folder}/x-ui.service.debian" "false"; then
                             service_installed=true
                         fi
                     fi
                     ;;
                 arch | manjaro | parch)
-                    if [ -f "x-ui.service.arch" ]; then
+                    if [ -f "${xui_folder}/x-ui.service.arch" ]; then
                         echo -e "${green}Found x-ui.service.arch in extracted files, installing...${plain}"
-                        if _install_xui_service_unit "x-ui.service.arch" "false"; then
+                        if _install_xui_service_unit "${xui_folder}/x-ui.service.arch" "false"; then
                             service_installed=true
                         fi
                     fi
                     ;;
                 *)
-                    if [ -f "x-ui.service.rhel" ]; then
+                    if [ -f "${xui_folder}/x-ui.service.rhel" ]; then
                         echo -e "${green}Found x-ui.service.rhel in extracted files, installing...${plain}"
-                        if _install_xui_service_unit "x-ui.service.rhel" "false"; then
+                        if _install_xui_service_unit "${xui_folder}/x-ui.service.rhel" "false"; then
                             service_installed=true
                         fi
                     fi
@@ -2082,26 +2106,41 @@ install_x-ui() {
             esac
         fi
 
-        # If service file not found in tar.gz, download from GitHub
+        # If service file not found in tar.gz, download from GitHub. Try the
+        # release tag first; if the tag tree does not contain the unit file
+        # (v3.11.0-xrpanel shipped without it -- only the tarball has it),
+        # fall back to main. The unit is a plain systemd file, not tied to
+        # the binary version, so main's copy is safe to use -- and far better
+        # than aborting an otherwise complete install with no service at all.
         if [ "$service_installed" = false ]; then
             echo -e "${yellow}Service files not found in tar.gz, downloading from GitHub...${plain}"
             case "${release}" in
                 ubuntu | debian | armbian)
-                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${script_ref}/x-ui.service.debian"
+                    service_unit_file="x-ui.service.debian"
                     ;;
                 arch | manjaro | parch)
-                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${script_ref}/x-ui.service.arch"
+                    service_unit_file="x-ui.service.arch"
                     ;;
                 *)
-                    service_unit_url="https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${script_ref}/x-ui.service.rhel"
+                    service_unit_file="x-ui.service.rhel"
                     ;;
             esac
 
-            if ! _install_xui_service_unit "$service_unit_url" "true"; then
-                echo -e "${red}Failed to install x-ui.service from GitHub (${script_ref}) -- the release tarball did not ship one either${plain}"
+            unit_refs=("${script_ref}")
+            [[ "${script_ref}" != "main" ]] && unit_refs+=("main")
+            for unit_ref in "${unit_refs[@]}"; do
+                [[ "$unit_ref" == "${script_ref}" ]] || echo -e "${yellow}Unit file not found at ${script_ref}; trying main branch (may differ from the release binary).${plain}"
+                service_unit_url="https://raw.githubusercontent.com/${XUI_REPO_OWNER}/${XUI_REPO_NAME}/${unit_ref}/${service_unit_file}"
+                if _install_xui_service_unit "$service_unit_url" "true"; then
+                    service_installed=true
+                    break
+                fi
+            done
+
+            if [ "$service_installed" = false ]; then
+                echo -e "${red}Failed to install x-ui.service from GitHub (${script_ref} and main) -- the release tarball did not ship one either${plain}"
                 exit 1
             fi
-            service_installed=true
         fi
 
         if [ "$service_installed" = true ]; then
